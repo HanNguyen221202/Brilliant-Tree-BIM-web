@@ -1,0 +1,222 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Brilliant Tree Hotel — BIM &amp; Cloud APS Platform</title>
+
+    <!-- Autodesk Platform Services (APS) Viewer SDK v7 -->
+    <link rel="stylesheet" href="https://developer.api.autodesk.com/modelderivative/v2/viewers/7.*/style.min.css" />
+    <script src="https://developer.api.autodesk.com/modelderivative/v2/viewers/7.*/viewer3D.min.js"></script>
+
+    <!-- Chart.js for BI Analytics & QRCode.js for Mobile Access -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+
+    <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+        <div class="brand">
+            <button id="btnToggleLeft" class="icon-btn" title="Toggle Views &amp; Filters">☰</button>
+            <div class="brand-badge">BT</div>
+            <div class="brand-text">
+                <h1>Brilliant Tree Hotel</h1>
+                <span>BIM &amp; Cloud APS Structural Management • TCVN 5574:2018</span>
+            </div>
+        </div>
+
+        <!-- Center Layout & Feature Controls -->
+        <div class="toolbar-center">
+            <div class="segmented-control" role="group" aria-label="Viewport Layout">
+                <button class="seg-btn active" data-layout="3d">3D Model</button>
+                <button class="seg-btn" data-layout="split">Split 2D + 3D</button>
+                <button class="seg-btn" data-layout="2d">2D Drawing</button>
+            </div>
+
+            <button id="btnStructuralFocus" class="pill-btn" title="Ghost architectural elements to highlight structural frame">
+                <span class="dot dot-blue"></span> Structural Focus
+            </button>
+
+            <button id="btnHeatmapToggle" class="pill-btn" title="Color elements by TCVN 5574:2018 rebar ratio verification">
+                <span class="dot dot-green"></span> 3D Rebar Heatmap
+            </button>
+        </div>
+
+        <!-- Right Actions -->
+        <div class="toolbar-right">
+            <button id="btnQrModal" class="action-btn secondary" title="Open Mobile QR Code">QR Mobile</button>
+            <a href="/api/download/boq" class="action-btn primary" title="Download Excel/CSV BOQ Report">Export CSV</a>
+            <button id="btnToggleRight" class="icon-btn" title="Toggle BI Dashboard">📊</button>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+        <!-- Left Sidebar: Views Browser & Structural Category Filters -->
+        <aside id="leftSidebar" class="sidebar left-sidebar">
+            <div class="panel-section">
+                <div class="section-header">
+                    <h2>STRUCTURAL FILTERS</h2>
+                    <button id="btnShowAll" class="link-btn">Reset</button>
+                </div>
+                <div id="categoryFilterList" class="filter-chips">
+                    <!-- Populated dynamically from project_data.json -->
+                </div>
+            </div>
+
+            <div class="panel-section flex-grow">
+                <div class="section-header">
+                    <h2>VIEWS &amp; SHEETS</h2>
+                    <span id="viewCountBadge" class="badge">0</span>
+                </div>
+                <input type="text" id="txtSearchView" class="search-input" placeholder="Search floor plan, section, STR..." />
+                <div id="viewTreeContainer" class="view-list">
+                    <div class="loading-placeholder">Loading Cloud manifest...</div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Center Viewport Canvas -->
+        <section id="viewportArea" class="viewport-area layout-3d">
+            <!-- 2D Pane (Shown in Split or 2D mode) -->
+            <div id="pane2d" class="viewer-pane pane-2d hidden">
+                <div class="pane-tag">
+                    <span id="lblActive2dView">2D View / Sheet</span>
+                    <small>Click any element to isolate &amp; zoom in 3D</small>
+                </div>
+                <div id="viewer2d" class="viewer-canvas"></div>
+            </div>
+
+            <!-- 3D Pane (Primary) -->
+            <div id="pane3d" class="viewer-pane pane-3d">
+                <div class="pane-tag">
+                    <span id="lblActive3dView">3D Structural &amp; Architectural Model</span>
+                    <span id="syncIndicator" class="sync-pill hidden">2D ↔ 3D Sync Active</span>
+                </div>
+
+                <!-- Floating Heatmap Legend -->
+                <div id="heatmapLegend" class="heatmap-legend hidden">
+                    <div class="legend-title">TCVN 5574:2018 Rebar Ratio</div>
+                    <div class="legend-item"><span class="swatch" style="background:#22C55E"></span> Optimal (<b id="legOpt">0</b>)</div>
+                    <div class="legend-item"><span class="swatch" style="background:#F59E0B"></span> High Ratio (<b id="legHigh">0</b>)</div>
+                    <div class="legend-item"><span class="swatch" style="background:#EF4444"></span> Failed (<b id="legFail">0</b>)</div>
+                    <div class="legend-item"><span class="swatch" style="background:#94A3B8"></span> Not Modeled (<b id="legNone">0</b>)</div>
+                </div>
+
+                <div id="viewer3d" class="viewer-canvas"></div>
+            </div>
+        </section>
+
+        <!-- Right Sidebar: Element Inspector, BI Charts & Dynamic Cost Estimator -->
+        <aside id="rightSidebar" class="sidebar right-sidebar">
+            <!-- Selected Element Engineering Card -->
+            <div class="card inspector-card">
+                <div class="section-header">
+                    <h2>ELEMENT INSPECTOR</h2>
+                    <span id="inspStatusBadge" class="status-badge neutral">No Selection</span>
+                </div>
+                <div id="inspectorEmpty" class="muted-note">
+                    Click any beam, column, slab, or foundation in 3D or 2D to inspect Revit API &amp; TCVN 5574:2018 metrics.
+                </div>
+                <div id="inspectorBody" class="inspector-grid hidden">
+                    <div class="insp-row"><span>Element / Mark</span><b id="inspName">-</b></div>
+                    <div class="insp-row"><span>Category &amp; Level</span><b id="inspCatLvl">-</b></div>
+                    <div class="insp-row"><span>Concrete B30</span><b id="inspConc">-</b></div>
+                    <div class="insp-row"><span>Formwork Area</span><b id="inspForm">-</b></div>
+                    <div class="insp-row"><span>Rebar (CB400-V / 240-T)</span><b id="inspRebarKg">-</b></div>
+                    <div class="insp-row"><span>Top Steel (Req / Prov)</span><b id="inspTopSteel">-</b></div>
+                    <div class="insp-row"><span>Bot Steel (Req / Prov)</span><b id="inspBotSteel">-</b></div>
+                    <div class="insp-row"><span>Governing Ratio μ</span><b id="inspRatio">-</b></div>
+                    <div id="inspNote" class="insp-note">-</div>
+                </div>
+            </div>
+
+            <!-- KPI Overview Grid -->
+            <div class="kpi-grid">
+                <div class="kpi-box">
+                    <span class="kpi-label">CONCRETE B30</span>
+                    <strong id="kpiConcrete">0.00 m&sup3</strong>
+                </div>
+                <div class="kpi-box">
+                    <span class="kpi-label">FORMWORK</span>
+                    <strong id="kpiFormwork">0.00 m&sup2</strong>
+                </div>
+                <div class="kpi-box">
+                    <span class="kpi-label">REBAR CB400-V</span>
+                    <strong id="kpiCb400">0.0 kg</strong>
+                </div>
+                <div class="kpi-box">
+                    <span class="kpi-label">REBAR CB240-T</span>
+                    <strong id="kpiCb240">0.0 kg</strong>
+                </div>
+            </div>
+
+            <!-- Chart 1: Quantities by Level -->
+            <div class="card">
+                <div class="section-header">
+                    <h2>QUANTITIES BY LEVEL</h2>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="chartByLevel"></canvas>
+                </div>
+            </div>
+
+            <!-- Chart 2: Rebar Verification & Steel Grade -->
+            <div class="card">
+                <div class="section-header">
+                    <h2>REBAR VERIFICATION &amp; GRADES</h2>
+                </div>
+                <div class="chart-wrapper chart-wrapper-sm">
+                    <canvas id="chartRebarStatus"></canvas>
+                </div>
+            </div>
+
+            <!-- Dynamic Cost Estimator -->
+            <div class="card">
+                <div class="section-header">
+                    <h2>DYNAMIC COST ESTIMATOR (VND)</h2>
+                </div>
+                <div class="cost-table">
+                    <div class="cost-row">
+                        <label for="priceConc">Concrete B30 (/m&sup3)</label>
+                        <input type="number" id="priceConc" value="1450000" step="50000" />
+                    </div>
+                    <div class="cost-row">
+                        <label for="priceForm">Formwork (/m&sup2)</label>
+                        <input type="number" id="priceForm" value="220000" step="10000" />
+                    </div>
+                    <div class="cost-row">
+                        <label for="priceCb400">CB400-V ≥Ø10 (/kg)</label>
+                        <input type="number" id="priceCb400" value="18500" step="500" />
+                    </div>
+                    <div class="cost-row">
+                        <label for="priceCb240">CB240-T &lt;Ø10 (/kg)</label>
+                        <input type="number" id="priceCb240" value="18200" step="500" />
+                    </div>
+                    <div class="cost-total">
+                        <span>Estimated Structural Cost</span>
+                        <strong id="lblTotalCost">0 VND</strong>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- Mobile QR Code Modal -->
+    <div id="qrModal" class="modal-backdrop hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Mobile &amp; Tablet Access</h3>
+                <button id="btnCloseQr" class="icon-btn">✕</button>
+            </div>
+            <p class="muted-note">Scan this QR code with an iPhone or iPad camera to open the interactive 3D BIM model directly in Safari/Chrome without installing Revit.</p>
+            <div id="qrcodeBox" class="qr-box"></div>
+            <div id="qrUrlText" class="qr-url"></div>
+        </div>
+    </div>
+
+    <script src="/js/app.js"></script>
+</body>
+</html>
