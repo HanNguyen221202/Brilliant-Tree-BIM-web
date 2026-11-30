@@ -198,6 +198,10 @@ function buildViewBrowser(doc) {
                 document.querySelectorAll('.view-item').forEach(el => el.classList.remove('active'));
                 item.classList.add('active');
 
+                if (window.innerWidth <= 960) {
+                    document.getElementById('leftSidebar').classList.add('collapsed');
+                }
+
                 if (node.data.role === '3d') loadNodeInto3D(node);
                 else loadNodeInto2D(node);
             });
@@ -473,12 +477,22 @@ function bindUiEvents() {
     });
 
     document.getElementById('btnToggleLeft').addEventListener('click', () => {
-        document.getElementById('leftSidebar').classList.toggle('collapsed');
+        const left = document.getElementById('leftSidebar');
+        const right = document.getElementById('rightSidebar');
+        left.classList.toggle('collapsed');
+        if (window.innerWidth <= 960 && !left.classList.contains('collapsed')) {
+            right.classList.add('collapsed');
+        }
         setTimeout(() => { viewer3D?.resize(); viewer2D?.resize(); }, 60);
     });
 
     document.getElementById('btnToggleRight').addEventListener('click', () => {
-        document.getElementById('rightSidebar').classList.toggle('collapsed');
+        const left = document.getElementById('leftSidebar');
+        const right = document.getElementById('rightSidebar');
+        right.classList.toggle('collapsed');
+        if (window.innerWidth <= 960 && !right.classList.contains('collapsed')) {
+            left.classList.add('collapsed');
+        }
         setTimeout(() => { viewer3D?.resize(); viewer2D?.resize(); }, 60);
     });
 
